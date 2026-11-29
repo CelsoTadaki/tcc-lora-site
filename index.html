@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segurança Integrada em Redes LoRaWAN | Projeto de Formatura 2026, PCS/USP</title>
+<meta name="description" content="Implementação de Segurança Integrada em Redes LoRaWAN: Detecção de Anomalias com ARIMA e Criptografia Leve Ascon. Projeto de Formatura 2026, Escola Politécnica da USP.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+<script>if("IntersectionObserver"in window&&!matchMedia("(prefers-reduced-motion:reduce)").matches)document.documentElement.classList.add("anima")</script>
+<script defer src="js/ascon128a.js"></script>
+<script defer src="js/dados-detector.js"></script>
+<script defer src="js/detector.js"></script>
+<script defer src="js/site.js"></script>
+</head>
+<body>
+<a class="pular" href="#resumo">Ir para o conteúdo</a>
+<nav aria-label="Seções"><div class="w"><a class="marca" href="#inicio">LoRa + Ascon + ARIMA</a><a href="#resumo">Resumo</a><a href="#introducao">Introdução</a><a href="#projeto">Projeto</a><a href="#metodo">Método</a><a href="#resultados">Resultados</a><a href="#demonstracoes">Demonstrações</a><a href="#conclusoes">Conclusões</a><a href="#materiais">Materiais</a></div><div id="progresso" aria-hidden="true"></div></nav>
+
+<header id="inicio" class="escuro"><div class="w">
+  <h1>Implementação de Segurança Integrada em Redes LoRaWAN: <span>Detecção de Anomalias com ARIMA e Criptografia Leve Ascon</span></h1>
+  <p class="autores">Felipe Luis Korbes, Celso Tadaki Sinoka e João Victor Baréa e Silva</p>
+  <p class="instituicao">Orientador: Prof. Dr. Victor Takashi Hayashi<br>Projeto de Formatura 2026, Engenharia de Computação, PCS, Escola Politécnica da USP</p>
+  <div class="acoes"><a class="botao claro" href="#projeto">Ver o projeto</a><a class="botao contorno" href="https://github.com/jvbarea/tcc-lora-infra">Código e dados</a></div>
+  <figure class="viagem">
+    <svg viewBox="0 0 960 120" role="img" aria-label="Um quadro de 26 bytes vai do nó sensor ao gateway">
+      <path d="M100 66H860" stroke="#3f7184" stroke-width="2"/>
+      <g fill="none" stroke="#8fe3ef" stroke-width="2.2"><rect x="4" y="32" width="96" height="68" rx="6"/><path d="M52 32V6"/><rect x="860" y="32" width="96" height="68" rx="6"/><path d="M908 32V6"/></g>
+      <g id="celulas-topo"></g>
+      <g class="so-largo" fill="#fff" font-size="18" text-anchor="middle"><text x="52" y="72">Nó</text><text x="908" y="72">Gateway</text></g>
+    </svg>
+    <div class="pontas" aria-hidden="true"><span>Nó</span><span>quadro de 26 bytes</span><span>Gateway</span></div>
+  </figure>
+</div></header>
+
+<main>
+<section id="resumo"><div class="w lado">
+  <h2 class="revela">Resumo</h2>
+  <div class="revela">
+    <p>Sensores LoRa têm pouca energia, memória e processamento. Isso dificulta proteger os dados e perceber comportamentos fora do normal. Neste trabalho, construímos um enlace LoRa ponto a ponto, com o LoRaWAN como referência, e protegemos os quadros com o Ascon-128a. Também usamos um modelo ARIMA para detectar anomalias na intensidade do sinal (RSSI) em um <em>dataset</em> público.</p>
+    <p>O gateway recebeu 6.007 quadros em 8,3 horas, sem perda de rádio. As duas placas testadas rejeitaram todas as 4.907 adulterações. Com cerca de 1% de alarmes falsos, o detector encontrou todos os desvios simulados de 5 dB ou mais que duraram cerca de 1 hora. Ainda falta testar ataques reais e integrar o detector ao gateway.</p>
+    <p class="chaves"><b>Palavras-chave:</b> LoRaWAN, Internet das Coisas, criptografia leve, Ascon, detecção de anomalias.</p>
+  </div>
+</div></section>
+
+<section id="introducao" class="escuro"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Introdução</h2>
+    <div class="revela">
+      <p class="pergunta">Quando um sensor envia uma mensagem, dá para confiar nela?</p>
+      <p>Sensores LoRa podem ficar longe de quem usa seus dados, como em plantações, ruas e fábricas. Uma mensagem alterada ou enviada por um impostor pode levar a uma decisão errada.</p>
+      <p>A criptografia permite verificar o conteúdo e o uso da chave certa, mas não mostra de onde o sinal partiu. Por isso, também analisamos o sinal de rádio. O trabalho responde a três perguntas:</p>
+    </div>
+  </div>
+  <ol class="perguntas">
+    <li class="revela"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 13v14M11 27h10M10.5 18.5a7.8 7.8 0 0 1 0-11M21.500 18.500a7.8 7.8 0 0 0 0-11M6.500 22.500a13.400 13.400 0 0 1 0-19M25.500 22.500a13.400 13.400 0 0 0 0-19"/><circle cx="16" cy="13" r="1.800"/></svg><h3>O quadro chega?</h3><p>Construímos o enlace e medimos as perdas e a energia.</p></li>
+    <li class="revela"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="14" width="18" height="13" rx="2"/><path d="M11 14v-4a5 5 0 0 1 10 0v4M16 19v3"/></svg><h3>O conteúdo está intacto?</h3><p>Protegemos os quadros com o Ascon-128a e tentamos adulterá-los.</p></li>
+    <li class="revela"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20h5l3-6 4 10 4-17 3 13h7"/></svg><h3>O sinal está dentro do esperado?</h3><p>Prevemos o RSSI e damos um alarme quando ele se afasta da previsão.</p></li>
+  </ol>
+  <div class="lado">
+    <h3 class="rotulo-lado revela">Objetivo</h3>
+    <div class="revela">
+      <p class="objetivo">Implementar e avaliar um enlace LoRa ponto a ponto que combine criptografia leve e detecção de anomalias, tendo o LoRaWAN como referência.</p>
+      <details><summary>Por que este trabalho é necessário</summary><div><ul>
+        <li><b>Mais dispositivos conectados.</b> Projeções indicam dezenas de bilhões de equipamentos de Internet das Coisas nos próximos anos, em todas as tecnologias, e não só em LoRa.<sup><a href="#r1">1</a></sup></li>
+        <li><b>Poucos recursos.</b> O NIST (instituto de padrões dos Estados Unidos) avaliou 57 propostas de criptografia leve e escolheu a família Ascon.<sup><a href="#r2">2</a>, <a href="#r3">3</a></sup></li>
+        <li><b>Limite do protocolo.</b> No LoRaWAN 1.0.4, a integridade não é garantida de ponta a ponta. A especificação recomenda proteção adicional para as aplicações que precisam disso.<sup><a href="#r4">4</a></sup></li>
+        <li><b>Ataques pelo rádio.</b> Um estudo demonstrou, na prática, um ataque que manipula os metadados dos quadros.<sup><a href="#r5">5</a></sup></li>
+        <li><b>Espaço para pesquisa.</b> Nos estudos analisados, alguns preveem o RSSI e outros usam metadados de rádio para detectar ataques. Este trabalho une as duas ideias e mede a sensibilidade em dB.<sup><a href="#r6">6</a>, <a href="#r7">7</a></sup></li>
+      </ul></div></details>
+    </div>
+  </div>
+</div></section>
+
+<section id="projeto"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Visão geral do projeto</h2>
+    <p class="revela">A infraestrutura e a segurança funcionam juntas na bancada. A detecção foi avaliada separadamente, com dados públicos. O próximo passo é integrá-la ao gateway.</p>
+  </div>
+  <figure class="diagrama revela">
+    <svg class="so-largo" viewBox="0 0 1200 588" role="img" aria-labelledby="dg-t dg-d">
+      <title id="dg-t">Diagrama do projeto inteiro</title>
+      <desc id="dg-d">Infraestrutura: o nó sensor envia quadros por LoRa ao gateway, que os envia por Wi-Fi e HTTP ao servidor. Segurança: o nó cifra com Ascon-128a, e o gateway confere a tag e o contador para rejeitar alterações e repetições. Detecção, avaliada separadamente: dados públicos do Tour Perret alimentam um ARIMA por canal, que prevê o RSSI e dá um alarme quando o desvio passa do limite. Uma linha tracejada indica que falta integrar o modelo ao gateway.</desc>
+      <defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#31505d"/></marker></defs>
+      <g style="--a:0"><rect class="faixa-d f1" y="0" width="1200" height="172" rx="10"/><text class="d-t" x="26" y="62">Infraestrutura</text><text x="26" y="92">O quadro chega?</text><text class="d-s" x="26" y="136">funciona na bancada</text></g>
+      <g style="--a:3"><rect class="faixa-d f2" y="192" width="1200" height="172" rx="10"/><text class="d-t" x="26" y="254">Segurança</text><text x="26" y="284">O conteúdo está</text><text x="26" y="308">intacto?</text><text class="d-s" x="26" y="342">funciona na bancada</text></g>
+      <g style="--a:6"><rect class="faixa-d f3" y="412" width="1200" height="172" rx="10"/><text class="d-t" x="26" y="468">Detecção</text><text x="26" y="498">O sinal está dentro</text><text x="26" y="522">do esperado?</text><text class="d-s" x="26" y="560">avaliação separada</text></g>
+      <circle id="pulso" class="pulso" r="8" cy="88" cx="-20"><animateMotion dur="3.2s" begin="indefinite" fill="freeze" path="M360 0H1100"/></circle>
+      <g class="meio" marker-end="url(#seta)">
+        <g style="--a:1"><rect class="aparelho" x="250" y="18" width="224" height="332" rx="10"/><text class="d-t" x="362" y="76">Nó sensor</text><text x="362" y="106">ESP32-S3 + SX1262</text></g>
+        <g style="--a:1.500"><path class="liga" d="M474 88H597"/><text class="d-p" x="537" y="74">LoRa</text><text class="d-p" x="537" y="114">916,8 MHz</text></g>
+        <g style="--a:2"><rect class="aparelho" x="600" y="18" width="224" height="332" rx="10"/><text class="d-t" x="712" y="76">Gateway</text><text x="712" y="106">mede e registra o sinal</text></g>
+        <g style="--a:2.500"><path class="liga" d="M824 88H957"/><text class="d-p" x="891" y="74">Wi-Fi e HTTP</text><rect class="aparelho" x="960" y="36" width="216" height="104" rx="10"/><text class="d-t" x="1068" y="82">Servidor</text><text x="1068" y="112">API e banco de dados</text></g>
+        <g style="--a:4"><rect class="peca p2" x="268" y="230" width="188" height="98" rx="7"/><text class="d-t" x="362" y="273">Cifra</text><text x="362" y="303">Ascon-128a</text></g>
+        <g style="--a:4.500"><path class="liga" d="M456 279H615"/><text class="d-p" x="537" y="265">quadro de</text><text class="d-p" x="537" y="305">26 bytes</text></g>
+        <g style="--a:5"><rect class="peca p2" x="618" y="230" width="188" height="98" rx="7"/><text class="d-t" x="712" y="273">Confere</text><text x="712" y="303"><tspan font-style="italic">tag</tspan> e contador</text></g>
+        <g style="--a:5.500"><path class="liga" d="M806 279H957"/><rect class="peca p2" x="960" y="230" width="216" height="98" rx="7"/><text class="d-t" x="1068" y="273">Rejeita</text><text x="1068" y="303">alterações e repetições</text></g>
+        <g style="--a:7"><rect class="peca p3" x="250" y="449" width="224" height="98" rx="7"/><text class="d-t" x="362" y="492">Dados públicos</text><text x="362" y="522">rede do Tour Perret</text></g>
+        <g style="--a:8"><path class="liga" d="M474 498H597"/><text class="d-p" x="537" y="484">RSSI</text><rect class="peca p3" x="600" y="449" width="224" height="98" rx="7"/><text class="d-t" x="712" y="492">ARIMA por canal</text><text x="712" y="522">prevê o RSSI</text></g>
+        <g style="--a:9"><path class="liga" d="M824 498H957"/><rect class="peca p3" x="960" y="449" width="216" height="98" rx="7"/><text class="d-t" x="1068" y="492">Alarme</text><text x="1068" y="522">desvio acima do limite</text></g>
+      </g>
+      <g style="--a:11" marker-end="url(#seta)"><path class="liga falta" d="M712 449V353"/><text class="d-s" x="728" y="395">próximo passo: integrar ao gateway</text></g>
+    </svg>
+    <svg class="so-estreito" viewBox="0 0 340 776" role="img" aria-label="O nó cifra com Ascon-128a e envia por LoRa um quadro de 26 bytes. O gateway mede o sinal, confere a tag e o contador e envia os dados ao servidor por Wi-Fi e HTTP. Na avaliação separada, o ARIMA por canal usa dados do Tour Perret para prever o RSSI e dar o alarme. Falta integrar o ARIMA ao gateway.">
+      <defs><marker id="seta-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#31505d"/></marker></defs>
+      <g class="meio" marker-end="url(#seta-m)">
+        <g style="--a:0"><text class="d-t esq" x="0" y="18">Na bancada</text></g>
+        <g style="--a:1"><rect class="aparelho" x="1" y="32" width="288" height="112" rx="9"/><text class="d-t" x="145" y="62">Nó sensor</text><rect class="peca p2" x="16" y="80" width="258" height="50" rx="6"/><text x="145" y="111">Cifra com Ascon-128a</text></g>
+        <g style="--a:2"><path class="liga" d="M145 144V189"/><text class="d-p esq" x="158" y="172">LoRa, 26 bytes</text></g>
+        <g style="--a:3"><rect class="aparelho" x="1" y="192" width="288" height="138" rx="9"/><text class="d-t" x="145" y="222">Gateway</text><text x="145" y="248">mede e registra o sinal</text><rect class="peca p2" x="16" y="266" width="258" height="50" rx="6"/><text x="145" y="297">Confere a <tspan font-style="italic">tag</tspan> e o contador</text></g>
+        <g style="--a:4"><path class="liga" d="M145 330V375"/><text class="d-p esq" x="158" y="358">Wi-Fi e HTTP</text><rect class="aparelho" x="1" y="378" width="288" height="70" rx="9"/><text class="d-t" x="145" y="408">Servidor</text><text x="145" y="433">API e banco de dados</text></g>
+        <g style="--a:5"><text class="d-t esq" x="0" y="492">Avaliação separada</text></g>
+        <g style="--a:6"><rect class="peca p3" x="1" y="506" width="288" height="66" rx="7"/><text class="d-t" x="145" y="534">Dados públicos</text><text x="145" y="559">rede do Tour Perret</text></g>
+        <g style="--a:7"><path class="liga" d="M145 572V603"/><rect class="peca p3" x="1" y="606" width="288" height="66" rx="7"/><text class="d-t" x="145" y="634">ARIMA por canal</text><text x="145" y="659">prevê o RSSI</text></g>
+        <g style="--a:8"><path class="liga" d="M145 672V703"/><rect class="peca p3" x="1" y="706" width="288" height="66" rx="7"/><text class="d-t" x="145" y="734">Alarme</text><text x="145" y="759">desvio acima do limite</text></g>
+      </g>
+      <g style="--a:10" marker-end="url(#seta-m)"><path class="liga falta" d="M289 639H322V240H292"/></g>
+    </svg>
+    <figcaption>Linha contínua: caminho já implementado ou avaliado. Linha tracejada: integração que ainda falta. A transmissão por HTTP usa um <em>token</em>, mas não é cifrada.</figcaption>
+  </figure>
+  <div class="lado"><span></span><div class="revela">
+    <details><summary>O que há no quadro de 26 bytes</summary><div>
+      <div class="legenda-quadro"><div class="b-cab"><b>2 bytes</b><span>cabeçalho</span></div><div class="b-cont"><b>4 bytes</b><span>contador</span></div><div class="b-dado"><b>4 bytes</b><span>dados cifrados</span></div><div class="b-tag"><b>16 bytes</b><span><em>tag</em></span></div></div>
+      <p>O cabeçalho e o contador podem ser lidos por quem capta o sinal. Mas, se forem alterados, a <em>tag</em> não confere. Os dados de temperatura e luminosidade ainda são sintéticos.</p>
+    </div></details>
+    <details><summary>Por que escolhemos este caminho</summary><div><dl class="escolhas">
+      <dt>LoRa ponto a ponto</dt><dd>Permite controlar as duas pontas do enlace. Em troca, não avaliamos uma rede LoRaWAN completa.</dd>
+      <dt>Ascon-128a</dt><dd>Foi criado para dispositivos com poucos recursos e cifra e autentica ao mesmo tempo. Usamos a versão 1.2, e não o Ascon-AEAD128 da norma final.</dd>
+      <dt>AES-128-GCM como comparação</dt><dd>Também cifra e autentica, e as placas têm um acelerador de AES. Não medimos a proteção nativa do LoRaWAN.</dd>
+      <dt>RSSI</dt><dd>O gateway já mede esse valor em cada quadro, então não é preciso mudar o protocolo.</dd>
+      <dt>ARIMA</dt><dd>Queríamos saber se um modelo simples bastava e cabia em um microcontrolador. Não o comparamos com redes neurais. Em outro cenário, uma rede neural teve RMSE 12,7% menor que o do ARIMA.<sup><a href="#r8">8</a></sup></dd>
+      <dt>Dados públicos</dt><dd>O modelo precisou de 14 dias de treino, e nossas coletas duraram apenas algumas horas.</dd>
+    </dl></div></details>
+  </div></div>
+</div></section>
+
+<section id="metodo" class="bloco"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Método</h2>
+    <p class="revela">Dividimos o trabalho em três etapas. Cada uma responde a uma das perguntas da introdução.</p>
+  </div>
+  <ol class="etapas">
+    <li class="revela"><h3>Construir o enlace</h3><p>Montamos o nó, o gateway e o servidor. Comparamos os registros quadro a quadro e medimos a energia com um osciloscópio.</p></li>
+    <li class="revela"><h3>Proteger os quadros</h3><p>Integramos o Ascon-128a, usamos vetores oficiais e adulteramos pacotes. Em duas placas, comparamos seu desempenho com o do AES-128-GCM.</p></li>
+    <li class="revela"><h3>Analisar o sinal</h3><p>Dividimos os dados por data em treino, validação e teste. Simulamos desvios no teste e contamos quantos geraram alarme.</p></li>
+  </ol>
+  <div class="lado"><span></span><div class="revela">
+    <details><summary>Como conferimos os resultados</summary><div><dl class="escolhas">
+      <dt>Enlace</dt><dd>Comparamos o registro do gateway com o banco de dados e separamos os reinícios do nó das perdas de rádio.</dd>
+      <dt>Energia</dt><dd>Um teste com o rádio parado separou o consumo do processador. Na maioria dos casos, fizemos uma medição. A incerteza da energia por quadro em SF7 é de cerca de 5%.</dd>
+      <dt>Segurança</dt><dd>Testamos 1.089 vetores oficiais no computador e seis no ESP32 clássico. As 4.907 adulterações foram testadas em cada placa.</dd>
+      <dt>Detecção</dt><dd>O treino definiu os coeficientes, e a validação definiu o limite de alarme. Repetimos a preparação e a previsão em uma cópia do projeto, mas a etapa de detecção não entrou nessa repetição.</dd>
+    </dl></div></details>
+    <details><summary>Situação dos requisitos</summary><div class="tab"><table><thead><tr><th>Parte</th><th>Situação</th></tr></thead><tbody>
+      <tr><td>Infraestrutura (23)</td><td>21 atendidos e 2 atendidos em parte. Faltam dados de sensores reais e um modo de baixo consumo.</td></tr>
+      <tr><td>Segurança (18)</td><td>15 atendidos e 1 atendido em parte, porque a chave fica sem cifra na memória. Outros 2 não foram testados, pois seus limites não seriam atingidos no uso previsto.</td></tr>
+      <tr><td>Detecção (6)</td><td>3 atendidos. O RF-M3 foi atendido com desvios simulados, o RNF-M1 foi medido só na validação e o RNF-M3 foi atendido em parte.</td></tr>
+    </tbody></table></div></details>
+  </div></div>
+</div></section>
+
+<section id="resultados"><div class="w">
+  <h2 class="revela">Resultados</h2>
+  <dl class="numeros revela">
+    <div><dt>6.007</dt><dd>quadros recebidos pelo gateway em 8,3 h, sem perda de rádio</dd></div>
+    <div><dt>0 de 4.907</dt><dd>pacotes adulterados aceitos em cada placa</dd></div>
+    <div><dt>25 a 27 µs</dt><dd>para cifrar 23 bytes com o Ascon-128a, em software</dd></div>
+    <div><dt>1,091 dB</dt><dd>de erro (RMSE) na previsão do RSSI</dd></div>
+  </dl>
+
+  <div class="lado resultado">
+    <h3 class="revela">Infraestrutura</h3>
+    <div class="revela">
+      <p class="achado">O enlace funcionou, e a maior parte da energia foi gasta entre os envios.</p>
+      <p>Quando o Wi-Fi caiu, 2.432 quadros já tinham chegado ao servidor. Os outros 3.575 foram recuperados do registro do gateway, sem lacunas nem duplicatas. Cada envio acrescentou cerca de 12,5 mJ aos 674 mJ que o nó consome em repouso a cada 5 s.</p>
+      <figure class="escalas cresce" aria-label="Em 5 segundos, 674 mJ em repouso e 12,5 mJ no envio. No envio, 6,2 mJ do processador e 6,3 mJ do rádio.">
+        <div class="escala"><span>Em 5 s</span><div class="barra"><i class="c1" style="flex:674" data-dica="Nó em repouso, acordado: 674 mJ">Nó acordado: 674 mJ</i><i class="c2" style="flex:12.5" data-dica="Envio de um quadro: 12,5 mJ"></i></div><b>Envio: 12,5 mJ</b></div>
+        <div class="escala"><span>No envio</span><div class="barra"><i class="c1" style="flex:6.2" data-dica="Processador à espera do fim da transmissão: 6,2 mJ">Processador: 6,2 mJ</i><i class="c2" style="flex:6.3" data-dica="Rádio em SF7 e 5 dBm: 6,3 mJ">Rádio: 6,3 mJ</i></div><b>Total: 12,5 mJ</b></div>
+        <figcaption>Cada barra usa uma escala. Em um teste separado, cifrar 23 bytes usou apenas 0,002 mJ.</figcaption>
+      </figure>
+      <p>Cifrar pesa pouco, mas os 16 bytes da <em>tag</em> aumentam em 50% o tempo de transmissão calculado. Ainda não medimos a energia gasta nesse acréscimo.</p>
+      <details><summary>Coletas, medição de energia e configuração</summary><div>
+        <div class="tab"><table><caption>Nenhuma coleta teve perda de rádio</caption><thead><tr><th>Coleta</th><th>Quadro</th><th class="n">Duração (min)</th><th class="n">Recebidos</th><th class="n">Desvio da cadência (ms)</th></tr></thead><tbody>
+          <tr><td>23/08</td><td>10 bytes, sem cifra</td><td class="n">82,3</td><td class="n">989</td><td class="n">1,00</td></tr>
+          <tr><td>24/09</td><td>26 bytes, AES-128-GCM</td><td class="n">71,5</td><td class="n">857</td><td class="n">1,56</td></tr>
+          <tr><td>08/10</td><td>26 bytes, Ascon-128a</td><td class="n">38,3</td><td class="n">461</td><td class="n">0,31</td></tr>
+          <tr><td>12 a 13/10</td><td>26 bytes, Ascon-128a</td><td class="n">500,5</td><td class="n">6.007</td><td class="n">0,80</td></tr>
+        </tbody></table></div>
+        <p>Em 24/09, o nó reiniciou e o contador pulou 33 valores. Esses quadros não foram enviados, então não contam como perda.</p>
+        <p>As placas Heltec WiFi LoRa 32 V3 operaram a 916,8 MHz, com SF7, 125 kHz, 5 dBm e um quadro a cada 5 s. O tempo de transmissão calculado passa de 41,2 ms, com 10 bytes, para 61,7 ms, com 26 bytes. Em todos os casos de energia comparados, o quadro tinha 26 bytes, com ou sem cifra.</p>
+        <figure><img src="assets/osciloscopio.jpg" width="1400" height="1050" loading="lazy" alt="Osciloscópio Tektronix com duas curvas na tela durante a medição de energia"><figcaption>Medição de energia. Em azul, a tensão no resistor. Em amarelo, o sinal que marca os envios.</figcaption></figure>
+        <figure><img src="assets/coleta_noturna.png" loading="lazy" alt="Gráficos da coleta noturna com o intervalo entre quadros, o RSSI e o tempo de decifragem. A queda do Wi-Fi está marcada às 3h08."><figcaption>Coleta de 12 a 13 de outubro. A área cinza mostra os quadros recuperados.</figcaption></figure>
+      </div></details>
+    </div>
+  </div>
+
+  <div class="lado resultado">
+    <h3 class="revela">Segurança</h3>
+    <div class="revela">
+      <p class="achado">O Ascon em software foi mais rápido que o <span class="junto">AES-128-GCM</span> com acelerador nas duas placas testadas.</p>
+      <p>Para cifrar 23 bytes, o AES-128-GCM levou de 1,6 a 3,5 vezes o tempo do Ascon. O Ascon também gastou menos energia e não fez alocação dinâmica de memória.</p>
+      <div class="legenda"><span><i class="c1"></i>Ascon-128a</span><span><i class="c2"></i>AES-128-GCM</span></div>
+      <div class="graficos cresce">
+        <figure class="barras"><figcaption>Ciclos para cifrar 23 bytes</figcaption>
+          <b>ESP32 clássico</b><p><i class="c1" style="--v:6521;--m:20920" data-dica="ESP32 clássico, Ascon-128a: 6.521 ciclos"></i><span>6.521</span></p><p><i class="c2" style="--v:10454;--m:20920" data-dica="ESP32 clássico, AES-128-GCM: 10.454 ciclos"></i><span>10.454</span></p>
+          <b>ESP32-S3</b><p><i class="c1" style="--v:5960;--m:20920" data-dica="ESP32-S3, Ascon-128a: 5.960 ciclos"></i><span>5.960</span></p><p><i class="c2" style="--v:20920;--m:20920" data-dica="ESP32-S3, AES-128-GCM: 20.920 ciclos"></i><span>20.920</span></p>
+        </figure>
+        <figure class="barras"><figcaption>Energia para cifrar 23 bytes (µJ)</figcaption>
+          <b>ESP32 clássico</b><p><i class="c1" style="--v:2.1;--m:7.8" data-dica="ESP32 clássico, Ascon-128a: 2,1 µJ"></i><span>2,1</span></p><p><i class="c2" style="--v:3.7;--m:7.8" data-dica="ESP32 clássico, AES-128-GCM: 3,7 µJ"></i><span>3,7</span></p>
+          <b>ESP32-S3</b><p><i class="c1" style="--v:2.2;--m:7.8" data-dica="ESP32-S3, Ascon-128a: 2,2 µJ"></i><span>2,2</span></p><p><i class="c2" style="--v:7.8;--m:7.8" data-dica="ESP32-S3, AES-128-GCM: 7,8 µJ"></i><span>7,8</span></p>
+        </figure>
+      </div>
+      <details><summary>Outros tamanhos, tempo no enlace e incertezas</summary><div>
+        <p>O Ascon foi mais rápido em todos os tamanhos testados, de 0 a 64 bytes. No ESP32-S3, preparar o acelerador para cada mensagem tem um custo fixo alto. O tempo mínimo de cifragem foi o mesmo nos cinco tipos de dados testados em cada placa.</p>
+        <p>A energia foi medida só com mensagens de 23 bytes, em sequências contínuas, e a incerteza da corrente ficou entre 7% e 9%. No ESP32 clássico, o AES-128-GCM levou mais tempo que o previsto, e não investigamos a causa. Com a duração prevista, ele usaria 1,5 vez a energia do Ascon, em vez de 1,8.</p>
+        <p>No enlace, com uma operação a cada 5 s, o nó levou em média 187,4 µs para cifrar, e o gateway, 215 µs para decifrar. São tempos maiores que os dos testes contínuos, mas pequenos perto dos 61,7 ms calculados para transmitir o quadro.</p>
+        <figure><img src="assets/bench_ciclos_tamanho.png" loading="lazy" alt="Ciclos de CPU para cifrar e decifrar mensagens de 0 a 64 bytes nas duas placas. O Ascon usa menos ciclos que o AES-GCM em todos os casos."><figcaption>Ciclos para cifrar e decifrar, por tamanho de mensagem.</figcaption></figure>
+      </div></details>
+    </div>
+  </div>
+
+  <div class="lado resultado">
+    <h3 class="revela">Detecção</h3>
+    <div class="revela">
+      <p class="achado">Todos os desvios simulados de 5 dB ou mais, com duração de cerca de 1 h, geraram alarme.</p>
+      <p>O teste teve 1,11% de alarmes falsos. Para desvios de 5 dB em um só quadro, a detecção ficou entre 91% e 92%. O ARIMA por canal teve erro de 1,091 dB. Repetir o último valor do canal teve erro de 1,319 dB.</p>
+      <figure class="curva"><div class="legenda"><span><i class="c1"></i>12 quadros (cerca de 1 h)</span><span><i class="c2"></i>1 quadro</span></div><div id="curva"></div><figcaption>Aumentos de RSSI com ao menos um alarme. Sem desvio, isso ocorreria por acaso em cerca de 12,5% dos períodos de 12 quadros.</figcaption></figure>
+      <p class="limite">Os desvios são simulados, e um RSSI fora do esperado não prova que houve um ataque.</p>
+      <details><summary>Dados, comparação entre métodos e todos os resultados</summary><div>
+        <p>Usamos 58.536 quadros de um nó do Tour Perret recebidos por um gateway ao longo de 203,7 dias. Em um segundo gateway, o ARIMA teve erro de 1,020 dB. Repetir o último valor do canal teve erro de 1,294 dB.</p>
+        <div class="tab"><table><caption>Porcentagem de desvios com ao menos um alarme (300 posições com 12 quadros e 298 com 1 quadro)</caption><thead><tr><th class="n">Desvio (dB)</th><th class="n">12 quadros, subida</th><th class="n">12 quadros, queda</th><th class="n">1 quadro, subida</th><th class="n">1 quadro, queda</th></tr></thead><tbody>
+          <tr><td class="n">1</td><td class="n">24</td><td class="n">28</td><td class="n">2</td><td class="n">3</td></tr><tr><td class="n">2</td><td class="n">72</td><td class="n">72</td><td class="n">13</td><td class="n">17</td></tr><tr><td class="n">3</td><td class="n">94</td><td class="n">99</td><td class="n">42</td><td class="n">44</td></tr><tr><td class="n">5</td><td class="n">100</td><td class="n">100</td><td class="n">91</td><td class="n">92</td></tr><tr><td class="n">8</td><td class="n">100</td><td class="n">100</td><td class="n">100</td><td class="n">100</td></tr><tr><td class="n">10</td><td class="n">100</td><td class="n">100</td><td class="n">100</td><td class="n">100</td></tr>
+        </tbody></table></div>
+        <div class="tab"><table><caption>Erro da previsão no teste, no gateway 17459c66</caption><thead><tr><th>Método</th><th class="n">RMSE (dB)</th><th class="n">MAE (dB)</th></tr></thead><tbody><tr><td>Repetir o último valor</td><td class="n">2,874</td><td class="n">2,189</td></tr><tr><td>ARIMA(1,1,2), com todos os canais juntos</td><td class="n">2,252</td><td class="n">1,718</td></tr><tr><td>Repetir o último valor do mesmo canal</td><td class="n">1,319</td><td class="n">0,902</td></tr><tr><td>ARIMA(0,1,1) por canal, o modelo final</td><td class="n">1,091</td><td class="n">0,813</td></tr></tbody></table></div>
+        <figure><img src="assets/tour-perret.png" width="1594" height="611" loading="lazy" alt="Sensores na Tour Perret enviam quadros a vários gateways. Um servidor junta as recepções e salva os dados."><figcaption>Rede do Tour Perret. As letras L1 a L4 indicam regras de limpeza explicadas na monografia.</figcaption></figure>
+        <figure><img src="assets/ml-frequencias.png" loading="lazy" alt="RSSI por canal e ao longo dos meses. Cada canal tem um nível diferente."><figcaption>O RSSI varia conforme o canal de rádio.</figcaption></figure>
+        <figure><img src="assets/ml-comparar-detectores.png" loading="lazy" alt="Detecção do ARIMA por canal e de duas versões do random walk por canal."><figcaption>ARIMA e repetição do último valor do canal (<em>random walk</em>). As taxas de alarmes falsos são diferentes: 1,11% para o ARIMA e 0,79% ou 1,90% para as duas versões do <em>random walk</em>.</figcaption></figure>
+      </div></details>
+    </div>
+  </div>
+</div></section>
+
+<section id="demonstracoes" class="bloco"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Demonstrações</h2>
+    <p class="revela">Explore como as verificações funcionam. O quadro e o detector usam os cálculos reais do projeto.</p>
+  </div>
+  <div class="demos revela">
+    <div class="abas" role="tablist" aria-label="Demonstrações" hidden>
+      <button type="button" role="tab" id="aba-ataques" aria-controls="demo-ataques">Cenários de ataque</button>
+      <button type="button" role="tab" id="aba-quadro" aria-controls="demo-quadro">Adulterar um quadro</button>
+      <button type="button" role="tab" id="aba-detector" aria-controls="demo-detector">Testar o detector</button>
+    </div>
+    <noscript><p>As demonstrações precisam de JavaScript.</p></noscript>
+
+    <div class="demo" id="demo-ataques" role="tabpanel" aria-labelledby="aba-ataques">
+      <p>Escolha um cenário e veja o que cada verificação pode fazer.</p>
+      <div class="opcoes" role="group" aria-label="Cenários"></div>
+      <div class="portoes" aria-live="polite"></div>
+      <p class="nota">O gateway já verifica a <em>tag</em> e o contador. A verificação do sinal ainda não foi integrada a ele.</p>
+    </div>
+
+    <div class="demo" id="demo-quadro" role="tabpanel" aria-labelledby="aba-quadro">
+      <p>Clique nos bytes para alterá-los e envie o quadro. Depois, tente enviar um quadro válido duas vezes.</p>
+      <div class="bytes" role="group" aria-label="Os 26 bytes do quadro, em hexadecimal"></div>
+      <div class="acoes"><button type="button" class="botao" data-acao="enviar">Enviar ao gateway</button><button type="button" class="botao secundario" data-acao="restaurar">Desfazer alterações</button><button type="button" class="botao secundario" data-acao="novo">Gerar outro quadro</button></div>
+      <div class="veredito" role="status">O quadro está pronto para ser enviado.</div>
+      <p class="nota">O Ascon-128a roda no seu navegador e foi comparado com a biblioteca da placa. A chave, o prefixo do <em>nonce</em> e os dados são exemplos.</p>
+    </div>
+
+    <div class="demo" id="demo-detector" role="tabpanel" aria-labelledby="aba-detector">
+      <p>Adicione um desvio a um trecho real do teste e veja quais quadros geram alarme.</p>
+      <div class="controles">
+        <label>Tamanho <select data-c="db"><option value="1">1 dB</option><option value="2">2 dB</option><option value="3">3 dB</option><option value="5" selected>5 dB</option><option value="8">8 dB</option><option value="10">10 dB</option></select></label>
+        <label>Sentido <select data-c="sinal"><option value="1">Subida</option><option value="-1">Queda</option></select></label>
+        <label>Duração <select data-c="quadros"><option value="12">12 quadros (cerca de 1 h)</option><option value="1">1 quadro</option></select></label>
+        <button type="button" class="botao" data-acao="injetar">Adicionar desvio</button>
+        <button type="button" class="botao secundario" data-acao="limpar">Remover desvio</button>
+        <button type="button" class="botao secundario" data-acao="trecho">Mudar trecho</button>
+      </div>
+      <div class="legenda"><span><i class="faixa"></i>faixa sem alarme</span><span><i class="ponto"></i>RSSI</span><span><i class="alarme"></i>alarme</span><span><i class="janela"></i>período do desvio</span></div>
+      <div class="grafico"></div>
+      <div class="placar" role="status"></div>
+      <details><summary>Como ler o gráfico e de onde vêm os dados</summary><div>
+        <p>Cada um dos oito canais tem sua própria previsão, por isso a faixa muda de altura. Se o desvio continua, o modelo se adapta e pode parar de dar alarmes. Quando o desvio acaba, podem surgir novos alarmes por algum tempo.</p>
+        <p>O cálculo e os parâmetros são os mesmos do código em C++ preparado para o microcontrolador. Os dados vêm do <a href="https://doi.org/10.18709/perscido.2023.06.ds395">Tour Perret LoRaWAN Frames Dataset</a>, da CampusIoT, com <a href="https://opendatacommons.org/licenses/odbl/1-0/">licença ODbL 1.0</a>. <a href="dados/serie_teste_tour_perret.csv" download>Baixe a série usada (CSV)</a> ou <a href="dados/LEIA-ME.md">leia a descrição dos dados</a>.</p>
+      </div></details>
+      <details><summary>Ver este trecho em uma tabela</summary><div class="tab tabela-trecho"></div></details>
+    </div>
+  </div>
+</div></section>
+
+<section id="conclusoes" class="escuro"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Conclusões</h2>
+    <div class="revela">
+      <p class="objetivo">Na bancada, o enlace entregou os quadros. Nos testes, o Ascon detectou todas as adulterações com baixo custo de processamento.</p>
+      <p>A análise do RSSI pode complementar a criptografia e indicar quadros que merecem atenção. Antes do uso real, ela precisa ser integrada ao gateway e testada com ataques físicos.</p>
+    </div>
+  </div>
+  <h3 class="sub revela">Contribuições</h3>
+  <div class="tres">
+    <div class="revela"><h4>Infraestrutura</h4><p>Código, dados e medições para outros testes com LoRa. No protótipo, o maior potencial de economia está no tempo entre os envios.</p></div>
+    <div class="revela"><h4>Segurança</h4><p>Medições que ajudam a escolher uma cifra para mensagens pequenas em placas semelhantes.</p></div>
+    <div class="revela"><h4>Detecção</h4><p>Uma forma simples de usar o RSSI, que o gateway já mede, com sensibilidade e alarmes falsos conhecidos.</p></div>
+  </div>
+  <p class="nota revela">O impacto em uso real ainda não foi medido. Outras placas e instalações precisam de novos testes.</p>
+  <div class="duas">
+    <div class="revela"><h3>Limites</h3><ul>
+      <li>As placas ficaram a poucos metros, sem teste de alcance.</li>
+      <li>Nenhum ataque real foi usado para avaliar o detector.</li>
+      <li>A detecção foi avaliada com um nó e um gateway. A ideia de separar os canais surgiu depois de analisar um modelo já avaliado no teste, então é preciso confirmar o resultado com novos dados.</li>
+      <li>A chave fica sem cifra na memória. Com um só gateway, um impostor pode imitar o RSSI esperado.</li>
+    </ul></div>
+    <div class="revela"><h3>Próximos passos</h3><ul>
+      <li>Usar sensores reais, fazer o nó dormir entre os envios e testar o alcance.</li>
+      <li>Medir a energia gasta pela <em>tag</em>.</li>
+      <li>Integrar o detector e testar eventos físicos e ataques reais, com mais de um gateway.</li>
+      <li>Testar uma rede LoRaWAN completa, usar o Ascon-AEAD128 e proteger a chave.</li>
+    </ul></div>
+  </div>
+  <details class="revela"><summary>Outros limites da detecção</summary><div><p>Durante o treino, o RSSI mudou cerca de 12 dB em três momentos, mas isso não aconteceu na validação nem no teste. Em dois dos cinco nós do Tour Perret, separar os canais não reduziu o erro. Mudanças no ambiente também podem gerar alarmes. Nos dados públicos, não há indicação de ataques. Por isso, chamamos de alarme falso qualquer alarme no teste sem desvio simulado.</p></div></details>
+</div></section>
+
+<section id="materiais"><div class="w">
+  <div class="lado">
+    <h2 class="revela">Equipe e materiais</h2>
+    <div class="revela">
+      <ul class="equipe">
+        <li><b>João Victor Baréa e Silva</b> Infraestrutura</li>
+        <li><b>Felipe Luis Korbes</b> Segurança</li>
+        <li><b>Celso Tadaki Sinoka</b> Detecção de anomalias</li>
+        <li><b>Prof. Dr. Victor Takashi Hayashi</b> Orientador</li>
+      </ul>
+      <p><a href="https://github.com/jvbarea/tcc-lora-infra">Código e dados da infraestrutura no GitHub</a></p>
+      <details><summary>Glossário</summary><div><dl class="escolhas">
+        <dt>LoRa e LoRaWAN</dt><dd>LoRa é a transmissão por rádio. LoRaWAN é o conjunto de regras de uma rede que usa LoRa.</dd>
+        <dt>Nó sensor e gateway</dt><dd>O nó coleta e envia os dados. O gateway recebe os quadros.</dd>
+        <dt>Quadro</dt><dd>Mensagem enviada por rádio, com os dados e as informações de controle.</dd>
+        <dt>RSSI, dBm e dB</dt><dd>RSSI é a intensidade do sinal recebido, medida em dBm. A diferença entre dois valores é dada em dB.</dd>
+        <dt><em>Tag</em></dt><dd>Valor usado para verificar se o quadro foi alterado.</dd>
+        <dt>ARIMA</dt><dd>Modelo que usa valores anteriores para prever o próximo.</dd>
+        <dt>RMSE e MAE</dt><dd>Medidas do erro de previsão. O RMSE dá mais peso aos erros grandes.</dd>
+      </dl></div></details>
+      <details lang="en"><summary>English summary</summary><div><p>LoRa sensors have limited energy, memory and processing power. We built a point-to-point LoRa link, with LoRaWAN as the reference model, protected each frame with Ascon-128a, and studied whether the radio signal could reveal events that authenticated encryption accepts. In one bench collection, the gateway received 6,007 frames in 8.3 hours with no radio loss. On two ESP32 boards, software Ascon-128a encrypted 23 bytes in 25 to 27 µs, while AES-128-GCM with the hardware accelerator took 1.6 to 3.5 times as long. All 4,907 tampering cases were rejected on each board. On a public dataset, an ARIMA model per channel predicted RSSI with an RMSE of 1.091 dB. With about 1% false alarms, it detected every synthetic deviation of at least 5 dB that lasted about one hour. These were not real attacks, and the detector is not yet integrated into the bench gateway.</p></div></details>
+      <details id="referencias"><summary>Referências</summary><div><ol class="refs">
+        <li id="r1">ERICSSON. <em>Ericsson Mobility Report</em>. Stockholm, jun. 2026. <a href="https://www.ericsson.com/49ce36/assets/local/reports-papers/mobility-report/documents/2026/ericsson-mobility-report-june-2026.pdf">Relatório (PDF)</a>.</li>
+        <li id="r2">MCKAY, K. A. et al. <em>Report on Lightweight Cryptography</em>. NIST IR 8114. <a href="https://doi.org/10.6028/NIST.IR.8114">doi.org/10.6028/NIST.IR.8114</a>.</li>
+        <li id="r3">SÖNMEZ TURAN, M. et al. <em>Status Report on the Final Round of the NIST Lightweight Cryptography Standardization Process</em>. NIST IR 8454, 2023. <a href="https://doi.org/10.6028/NIST.IR.8454">doi.org/10.6028/NIST.IR.8454</a>.</li>
+        <li id="r4">LORA ALLIANCE. <em>LoRaWAN L2 1.0.4 Specification</em>. 2020. <a href="https://lora-alliance.org/wp-content/uploads/2021/11/LoRaWAN-Link-Layer-Specification-v1.0.4.pdf">Especificação (PDF)</a>.</li>
+        <li id="r5">HESSEL, F. et al. ChirpOTLE: A Framework for Practical LoRaWAN Security Evaluation. <em>WiSec '20</em>, 2020. <a href="https://doi.org/10.1145/3395351.3399423">doi.org/10.1145/3395351.3399423</a>.</li>
+        <li id="r6">GUERRA, R. R. et al. Forecasting LoRaWAN RSSI using weather parameters. <em>Computer Networks</em>, v. 243, 110258, 2024. <a href="https://doi.org/10.1016/j.comnet.2024.110258">doi.org/10.1016/j.comnet.2024.110258</a>.</li>
+        <li id="r7">RUOTSALAINEN, H. Reactive Jamming Detection for LoRaWAN Based on Meta-Data Differencing. <em>ARES 2022</em>. <a href="https://doi.org/10.1145/3538969.3543805">doi.org/10.1145/3538969.3543805</a>.</li>
+        <li id="r8">FHIMA, H. et al. Accurate LoRaWAN Localization in Harbors. <em>IEEE Access</em>, v. 14, p. 151462–151477, 2026. <a href="https://doi.org/10.1109/ACCESS.2026.3727851">doi.org/10.1109/ACCESS.2026.3727851</a>.</li>
+        <li>SÖNMEZ TURAN, M. et al. <em>Ascon-Based Lightweight Cryptography Standards for Constrained Devices</em>. NIST SP 800-232, 2025. <a href="https://doi.org/10.6028/NIST.SP.800-232">doi.org/10.6028/NIST.SP.800-232</a>.</li>
+        <li>WEATHERLEY, R. <em>Ascon Suite</em>. 2023. <a href="https://github.com/rweather/ascon-suite">github.com/rweather/ascon-suite</a>.</li>
+        <li>CAMPUSIOT. <em>The Tour Perret LoRaWAN Frames Dataset</em>. 2023. <a href="https://doi.org/10.18709/perscido.2023.06.ds395">doi.org/10.18709/perscido.2023.06.ds395</a>.</li>
+        <li>HYNDMAN, R. J.; ATHANASOPOULOS, G. <em>Forecasting: Principles and Practice</em>. 3. ed. Melbourne: OTexts, 2021. <a href="https://otexts.com/fpp3/">otexts.com/fpp3</a>.</li>
+      </ol></div></details>
+    </div>
+  </div>
+</div></section>
+</main>
+<footer class="escuro"><div class="w">Departamento de Engenharia de Computação e Sistemas Digitais (PCS), Escola Politécnica da Universidade de São Paulo, 2026.</div></footer>
+<div id="dica" role="tooltip" hidden></div>
+</body>
+</html>
